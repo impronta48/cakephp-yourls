@@ -5,6 +5,7 @@ namespace Yourls\Service;
 
 use Cake\Http\Client;
 use Cake\Core\Configure;
+use Cake\Log\Log;
 
 class YourlsService
 {
@@ -33,11 +34,12 @@ class YourlsService
             ]
         );
 
-        $data = $response->getJson();        
+        $data = $response->getJson();
 
         if (($data['status'] ?? null) === 'fail') {
-            if (isset($data['code']) && $data['code'] === 'error:url') {
-                    return $data['shorturl'] ?? '';     
+            // If the URL is already shortened, YOURLS returns 'fail' but includes the short URL.
+            if (isset($data['code']) && $data['code'] === 'error:url' && !empty($data['shorturl'])) {
+                return $data['shorturl'];
             }
             throw new \RuntimeException(
                 $data['message'] ?? 'YOURLS error'
@@ -45,6 +47,12 @@ class YourlsService
         }
 
         if (($data['status'] ?? null) !== 'success') {
+            Log::error(sprintf(
+                'YourlsService: risposta inattesa da %s (HTTP %d): %s',
+                $this->config['apiUrl'] ?? '(apiUrl non configurato)',
+                $response->getStatusCode(),
+                substr((string)$response->getStringBody(), 0, 500)
+            ));
             throw new \RuntimeException(
                 'YOURLS error: invalid response status'
             );
